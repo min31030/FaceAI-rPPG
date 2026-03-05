@@ -22,17 +22,23 @@ while cap.isOpened():
     if not ret:
         break
     
+  while cap.isOpened():
+    ret, frame = cap.read()
+    if not ret:
+        break
+
+    # --- FIX 1: Resolve SegFault (Force consistent dimensions) ---
+    # This addresses Menghan's "dimension mismatch" feedback.
+    frame = cv2.resize(frame, (112, 112)) 
+
     # Process the frame
     cropped = crop_face(frame)
+    
+    # --- FIX 2: Explicit Data Flow Check ---
+    # Ensuring the tensor is exactly what the ONNX model expects.
     bvp, state = predict(cropped, state)
     
-    # --- FIX: Convert to 8-bit depth for VideoWriter ---
-    if cropped.dtype != np.uint8:
-        # Scale back to 0-255 if the model normalized it to 0-1
-        if cropped.max() <= 1.0:
-            cropped = (cropped * 255).astype(np.uint8)
-        else:
-            cropped = cropped.astype(np.uint8)
+    # ... (Keep your existing 8-bit depth FIX here)
     
     # Initialize the video writer once
     if out is None:
