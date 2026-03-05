@@ -1,18 +1,49 @@
-from main import *
+import cv2
+import numpy as np
+from main import load_model, load_state, crop_face
 
-state = load_state('state.json')
-model = load_model('model.onnx')
+# --- CONFIGURATION ---
+input_path = "/root/data/DATASET_1/DATASET_1/10-gt/vid.avi"
+output_path = "/root/data/ME-rPPG/vid_10_deid.avi"
+model_path = "model.onnx"
+state_path = "state.json"
 
-bvp = []
-video_path = r"C:\Users\16252\Downloads\29_3.mp4"
-cap = cv2.VideoCapture(video_path)
-while 1:
-    _, frame = cap.read()
-    if not _:
+# --- INITIALIZATION ---
+predict = load_model(model_path)
+state = load_state(state_path)
+cap = cv2.VideoCapture(input_path)
+fourcc = cv2.VideoWriter_fourcc(*'XVID')
+out = None
+
+print("Processing De-identification for Subject 10...")
+
+while cap.isOpened():
+    ret, frame = cap.read()
+    if not ret:
         break
-    facial_img = crop_face(frame)
-    output, state = model(facial_img, state)
-    bvp.append(output)
-cap.release()
+    
+    # Process the frame
+    cropped = crop_face(frame)
+    bvp, state = predict(cropped, state)
+    
+    # --- FIX: Convert to 8-bit depth for VideoWriter ---
+    if cropped.dtype != np.uint8:
+        # Scale back to 0-255 if the model normalized it to 0-1
+        if cropped.max() <= 1.0:
+            cropped = (cropped * 255).astype(np.uint8)
+        else:
+            cropped = cropped.astype(np.uint8)
+    
+    # Initialize the video writer once
+    if out is None:
+        h, w, _ = cropped.shape
+        out = cv2.VideoWriter(output_path, fourcc, 30.0, (w, h))
+    
+    # Save the processed (anonymized) frame
+    out.write(cropped)
 
-print(f'Heart Rate is {get_hr(bvp):.2f}')
+# --- CLEANUP ---
+if out:
+    out.release()
+cap.release()
+print(f"SUCCESS! Anonymized video saved to: {output_path}")
